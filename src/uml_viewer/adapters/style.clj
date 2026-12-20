@@ -77,3 +77,45 @@
       :diamond {:shape :polygon :fill bg :points [tip left back right]}
       :diamond-fill {:shape :polygon :fill ink :points [tip left back right]}
       {:shape :chevron :points [left tip right]})))
+
+(defn edge-ink
+  "Colour and stroke weight of an edge."
+  [e selected?]
+  (cond
+    (and (:violating e) selected?) [violation-hot 3.2]
+    (:violating e) [violation 2.0]
+    selected? [gold 2.2]
+    :else [muted 1.4]))
+
+(defn line-ink
+  "Colour of a text line in a class box, by its :kind."
+  [kind]
+  (case kind
+    :crap gold
+    :stereo muted
+    :child ink
+    ink))
+
+(defn italic-name?
+  "True for component/layer boxes and non-class classifiers (interface, enum, …)."
+  [c]
+  (boolean
+    (or (seq (:contents c))
+        (:drill? c)
+        (let [st (some-> (:stereotype c) name)]
+          (and st (not= "class" st))))))
+
+(defn box-ink
+  "Stroke colour and weight of a class box with grade `g`."
+  [g selected? hovered?]
+  [(cond
+     selected? gold
+     hovered? ink
+     :else (stroke-for g))
+   (if selected? 2.6 1.3)])
+
+(defn package-ink
+  "Stroke colour and weight of a package with grade `g`."
+  [g selected?]
+  [(if selected? gold (stroke-for g))
+   (if selected? 2.5 1.4)])

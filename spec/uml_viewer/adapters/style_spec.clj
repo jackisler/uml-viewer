@@ -36,3 +36,11 @@
       (should= :chevron shape)
       (should= 3 (count points))
       (should (close? [10 0] (second points))))))
+
+(describe "line-ink"
+  (it "maps line kinds onto theme inks"
+    (should= style/gold (style/line-ink :crap))
+    (should= style/muted (style/line-ink :stereo))
+    (should= style/ink (style/line-ink :name))
+    (should= style/ink (style/line-ink :field))
+    (should= style/ink (style/line-ink :op))))

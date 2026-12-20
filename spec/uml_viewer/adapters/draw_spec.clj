@@ -228,14 +228,6 @@
           (should (number? title-i))
           (should (< edge-i title-i)))))))
 
-(describe "class-line-ink"
-  (it "maps line kinds onto theme inks"
-    (should= style/gold (call 'class-line-ink :crap))
-    (should= style/muted (call 'class-line-ink :stereo))
-    (should= style/ink (call 'class-line-ink :name))
-    (should= style/ink (call 'class-line-ink :field))
-    (should= style/ink (call 'class-line-ink :op))))
-
 (describe "draw-rule"
   (it "strokes a CRAP-colored separator and advances by pad"
     (record-quil
@@ -360,11 +352,11 @@
           (should-contain [:text "α" (- cx 10) 24] @log)))))
 
   (it "uses italics for names of non-class rectangles"
-    (should-not (call 'italic-name? (a-class)))
-    (should (call 'italic-name? (assoc (a-class) :stereotype :interface)))
-    (should (call 'italic-name? (assoc (a-class) :stereotype :abstract)))
-    (should (call 'italic-name? (assoc (a-class) :drill? true)))
-    (should (call 'italic-name? (assoc (a-class) :contents [{:id :x :name "X"}]))))
+    (should-not (style/italic-name? (a-class)))
+    (should (style/italic-name? (assoc (a-class) :stereotype :interface)))
+    (should (style/italic-name? (assoc (a-class) :stereotype :abstract)))
+    (should (style/italic-name? (assoc (a-class) :drill? true)))
+    (should (style/italic-name? (assoc (a-class) :contents [{:id :x :name "X"}]))))
 
   (it "paints a white I in the upper-right of an interface"
     (record-quil

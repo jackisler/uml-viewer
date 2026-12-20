@@ -62,18 +62,11 @@
          :tip tip
          :behind behind}))))
 
-(defn- edge-ink [e selected?]
-  (cond
-    (and (:violating e) selected?) [style/violation-hot 3.2]
-    (:violating e) [style/violation 2.0]
-    selected? [style/gold 2.2]
-    :else [style/muted 1.4]))
-
 (defn- draw-edge [e selected? scene]
   (when-let [drawn (if (:strokes e)
                      e
                      (live-edge e scene))]
-    (let [[c w] (edge-ink e selected?)]
+    (let [[c w] (style/edge-ink e selected?)]
       (stroke-rgb c w))
     (q/no-fill)
     (q/stroke-cap :round)
@@ -93,15 +86,6 @@
 (defn- name-font! [italic?]
   (when-let [f (pfont italic? 14)]
     (q/text-font f)))
-
-(defn italic-name?
-  "True for component/layer boxes and non-class classifiers (interface, enum, …)."
-  [c]
-  (boolean
-    (or (seq (:contents c))
-        (:drill? c)
-        (let [st (some-> (:stereotype c) name)]
-          (and st (not= "class" st))))))
 
 (def ^:private dot-size 12)
 (def ^:private dot-inset 10)
@@ -131,8 +115,7 @@
   (let [r (:rect p)
         g (style/grade-of p)]
     (rgb (style/fill-for g) 80)
-    (stroke-rgb (if selected? style/gold (style/stroke-for g))
-                (if selected? 2.5 1.4))
+    (apply stroke-rgb (style/package-ink g selected?))
     (q/rect (:x r) (:y r) (:w r) (:h r) 8)))
 
 (defn- draw-package-title [p]
@@ -149,13 +132,6 @@
   (draw-package-body p selected?)
   (draw-package-title p))
 
-(defn- class-line-ink [kind]
-  (case kind
-    :crap style/gold
-    :stereo style/muted
-    :child style/ink
-    style/ink))
-
 (defn- draw-rule [r grade y]
   (stroke-rgb (style/stroke-for grade) 1)
   (q/line (+ (:x r) 6) (+ y 4)
@@ -169,7 +145,7 @@
    (q/text-size (if (= :name (:kind line)) 14 12))
    (when (and italic-name? (= :name (:kind line)))
      (name-font! true))
-   (rgb (class-line-ink (:kind line)))
+   (rgb (style/line-ink (:kind line)))
    (q/text (:text line) (geom/cx r) y)
    (when (and italic-name? (= :name (:kind line)))
      (name-font! false))
@@ -247,11 +223,7 @@
 (defn- draw-oval [c selected? hovered?]
   (let [r (:rect c)]
     (rgb (style/fill-for nil))
-    (stroke-rgb (cond
-                  selected? style/gold
-                  hovered? style/ink
-                  :else (style/stroke-for nil))
-                (if selected? 2.6 1.3))
+    (apply stroke-rgb (style/box-ink nil selected? hovered?))
     (q/ellipse (geom/cx r) (geom/cy r) (:w r) (:h r))
     (q/text-align :center :center)
     (q/text-size 14)
@@ -266,11 +238,7 @@
      (let [r (:rect c)
            g (style/grade-of c)]
        (rgb (style/fill-for g))
-       (stroke-rgb (cond
-                     selected? style/gold
-                     hovered? style/ink
-                     :else (style/stroke-for g))
-                   (if selected? 2.6 1.3))
+       (apply stroke-rgb (style/box-ink g selected? hovered?))
        (q/rect (:x r) (:y r) (:w r) (:h r) 4)
        (when (some? (:level c))
          (q/text-align :left :top)
@@ -279,7 +247,7 @@
          (q/text (str (:level c)) (+ (:x r) 5) (+ (:y r) 3)))
        (draw-class-ports c hover selected)
        (reduce (fn [y line] (draw-class-line r g line y hover selected
-                                            (italic-name? c)))
+                                            (style/italic-name? c)))
                (+ (:y r) layout/pad 4)
                (:lines c))
        (draw-metric-dots c r)
