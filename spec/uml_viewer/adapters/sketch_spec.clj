@@ -4,6 +4,7 @@
             [speclj.core :refer :all]
             [uml-viewer.application.detail :as detail]
             [uml-viewer.adapters.draw :as draw]
+            [uml-viewer.adapters.style :as style]
             [uml-viewer.engine.compose :as compose]
             [uml-viewer.application.document :as document]
             [uml-viewer.application.events :as events]
@@ -681,8 +682,8 @@
           sid (sketch/session-id cwd)
           args (sketch/new-session-args cwd)
           script (sketch/osascript (sketch/attach-command sid) sid)
-          [br bg bb] (sketch/rgb-16 draw/bg)
-          [gr gg gb] (sketch/rgb-16 draw/gold)]
+          [br bg bb] (sketch/rgb-16 style/bg)
+          [gr gg gb] (sketch/rgb-16 style/gold)]
       (should (some #{sid} args))
       (should= ["kill-session" "-t" sid] (sketch/kill-session-args sid))
       (should (some #{"new-session"} args))

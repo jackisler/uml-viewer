@@ -4,6 +4,7 @@
             [uml-viewer.application.detail :as detail]
             [uml-viewer.application.document :as document]
             [uml-viewer.adapters.draw :as draw]
+            [uml-viewer.adapters.style :as style]
             [uml-viewer.engine.compose :as compose]
             [uml-viewer.domain.config :as config]
             [uml-viewer.domain.ir :as ir]
@@ -97,29 +98,29 @@
 
 (describe "draw color helpers"
   (it "maps detail row kinds onto theme inks"
-    (should= draw/ink (call 'detail-row-color {:kind :name}))
-    (should= draw/gold (call 'detail-row-color {:kind :crap}))
-    (should= draw/gold (call 'detail-row-color {:kind :heading}))
-    (should= draw/ink (call 'detail-row-color {:kind :field}))
-    (should= draw/ink (call 'detail-row-color {:kind :rel}))
-    (should= draw/ink (call 'detail-row-color {:kind :stats}))
-    (should= draw/muted (call 'detail-row-color {:kind :muted})))
+    (should= style/ink (call 'detail-row-color {:kind :name}))
+    (should= style/gold (call 'detail-row-color {:kind :crap}))
+    (should= style/gold (call 'detail-row-color {:kind :heading}))
+    (should= style/ink (call 'detail-row-color {:kind :field}))
+    (should= style/ink (call 'detail-row-color {:kind :rel}))
+    (should= style/ink (call 'detail-row-color {:kind :stats}))
+    (should= style/muted (call 'detail-row-color {:kind :muted})))
 
   (it "colors detail cells by column"
     (let [high {:coverage 0.9 :crap-n 0 :survived 0 :killed 4 :uncovered 0}
           low {:coverage 0.2 :crap-n 24 :survived 2 :uncovered 3}]
-      (should= (draw/coverage-ink 0.9) (call 'cell-color high {:id :cov}))
-      (should= (draw/stroke-for (config/crap-grade 0)) (call 'cell-color high {:id :crap}))
-      (should= draw/good (call 'cell-color high {:id :survived}))
-      (should= draw/white (call 'cell-color high {:id :killed}))
-      (should= draw/good (call 'cell-color high {:id :uncovered}))
-      (should= draw/muted (call 'cell-color high {:id :cc}))
-      (should= draw/muted (call 'cell-color high {:id :name}))
-      (should= draw/violation (call 'cell-color low {:id :survived}))
-      (should= draw/white (call 'cell-color low {:id :killed}))
-      (should= draw/violation (call 'cell-color low {:id :uncovered}))
-      (should= (draw/stroke-for (config/crap-grade 24)) (call 'cell-color low {:id :crap}))
-      (should= (draw/coverage-ink 0.2) (call 'cell-color low {:id :cov})))))
+      (should= (style/coverage-ink 0.9) (call 'cell-color high {:id :cov}))
+      (should= (style/stroke-for (config/crap-grade 0)) (call 'cell-color high {:id :crap}))
+      (should= style/good (call 'cell-color high {:id :survived}))
+      (should= style/white (call 'cell-color high {:id :killed}))
+      (should= style/good (call 'cell-color high {:id :uncovered}))
+      (should= style/muted (call 'cell-color high {:id :cc}))
+      (should= style/muted (call 'cell-color high {:id :name}))
+      (should= style/violation (call 'cell-color low {:id :survived}))
+      (should= style/white (call 'cell-color low {:id :killed}))
+      (should= style/violation (call 'cell-color low {:id :uncovered}))
+      (should= (style/stroke-for (config/crap-grade 24)) (call 'cell-color low {:id :crap}))
+      (should= (style/coverage-ink 0.2) (call 'cell-color low {:id :cov})))))
 
 (describe "obstacle-rects"
   (it "drops dummy classes and the edge's own ends"
@@ -134,18 +135,18 @@
   (it "fills with rgb and optional alpha"
     (record-quil
       (fn [log]
-        (call 'rgb draw/ink)
-        (call 'rgb draw/gold 80)
-        (should (painted? log :fill draw/ink))
-        (should (painted? log :fill (conj (vec draw/gold) 80))))))
+        (call 'rgb style/ink)
+        (call 'rgb style/gold 80)
+        (should (painted? log :fill style/ink))
+        (should (painted? log :fill (conj (vec style/gold) 80))))))
 
   (it "strokes with optional weight"
     (record-quil
       (fn [log]
-        (call 'stroke-rgb draw/muted)
-        (call 'stroke-rgb draw/gold 2.5)
-        (should (painted? log :stroke draw/muted))
-        (should (painted? log :stroke draw/gold))
+        (call 'stroke-rgb style/muted)
+        (call 'stroke-rgb style/gold 2.5)
+        (should (painted? log :stroke style/muted))
+        (should (painted? log :stroke style/gold))
         (should-contain [:stroke-weight 2.5] @log)))))
 
 (describe "arrowhead"
@@ -153,7 +154,7 @@
     (record-quil
       (fn [log]
         (call 'arrowhead :triangle [10 0] [0 0])
-        (should (painted? log :fill draw/bg))
+        (should (painted? log :fill style/bg))
         (should-contain :triangle (kinds log))
         (should-not-contain :quad (kinds log))
         (should-not-contain :line (kinds log)))))
@@ -162,7 +163,7 @@
     (record-quil
       (fn [log]
         (call 'arrowhead :diamond [10 0] [0 0])
-        (should (painted? log :fill draw/bg))
+        (should (painted? log :fill style/bg))
         (should-contain :quad (kinds log))
         (should-not-contain :triangle (kinds log)))))
 
@@ -170,7 +171,7 @@
     (record-quil
       (fn [log]
         (call 'arrowhead :diamond-fill [10 0] [0 0])
-        (should (painted? log :fill draw/ink))
+        (should (painted? log :fill style/ink))
         (should-contain :quad (kinds log)))))
 
   (it "draws an open chevron otherwise"
@@ -196,12 +197,12 @@
     (record-quil
       (fn [log]
         (call 'draw-package (a-package) true)
-        (should (painted? log :stroke draw/gold))
+        (should (painted? log :stroke style/gold))
         (should-contain [:stroke-weight 2.5] @log)
         (should-contain "P" (texts log))
         (reset! log [])
         (call 'draw-package (a-package) false)
-        (should (painted? log :stroke (draw/stroke-for (draw/grade-of (a-package)))))
+        (should (painted? log :stroke (style/stroke-for (style/grade-of (a-package)))))
         (should-contain [:stroke-weight 1.4] @log)
         (should-contain "C" (texts log))
         (should-contain "M" (texts log)))))
@@ -229,11 +230,11 @@
 
 (describe "class-line-ink"
   (it "maps line kinds onto theme inks"
-    (should= draw/gold (call 'class-line-ink :crap))
-    (should= draw/muted (call 'class-line-ink :stereo))
-    (should= draw/ink (call 'class-line-ink :name))
-    (should= draw/ink (call 'class-line-ink :field))
-    (should= draw/ink (call 'class-line-ink :op))))
+    (should= style/gold (call 'class-line-ink :crap))
+    (should= style/muted (call 'class-line-ink :stereo))
+    (should= style/ink (call 'class-line-ink :name))
+    (should= style/ink (call 'class-line-ink :field))
+    (should= style/ink (call 'class-line-ink :op))))
 
 (describe "draw-rule"
   (it "strokes a CRAP-colored separator and advances by pad"
@@ -242,7 +243,7 @@
         (let [r {:x 10 :y 20 :w 100 :h 90}
               y 40]
           (should= (+ y layout/pad) (call 'draw-rule r 10.0 y))
-          (should (painted? log :stroke (draw/stroke-for 10.0)))
+          (should (painted? log :stroke (style/stroke-for 10.0)))
           (should-contain [:stroke-weight 1] @log)
           (should-contain [:line 16 44 104 44] @log))))))
 
@@ -254,18 +255,18 @@
               y 36]
           (should= (+ y layout/line-h) (call 'draw-text-line r {:kind :name :text "A"} y))
           (should-contain [:text-size 14] @log)
-          (should (painted? log :fill draw/ink))
+          (should (painted? log :fill style/ink))
           (should-contain [:text "A" 60.0 36] @log)
           (reset! log [])
           (call 'draw-text-line r {:kind :crap :text "μ 1.0"} y)
           (should-contain [:text-size 12] @log)
-          (should (painted? log :fill draw/gold))
+          (should (painted? log :fill style/gold))
           (reset! log [])
           (call 'draw-text-line r {:kind :stereo :text "«bean»"} y)
-          (should (painted? log :fill draw/muted))
+          (should (painted? log :fill style/muted))
           (reset! log [])
           (call 'draw-text-line r {:kind :op :text "go()"} y)
-          (should (painted? log :fill draw/ink)))))))
+          (should (painted? log :fill style/ink)))))))
 
 (describe "draw-class-line"
   (it "dispatches a rule or a text line and returns the next y"
@@ -322,15 +323,15 @@
     (record-quil
       (fn [log]
         (call 'draw-class (a-class) true false)
-        (should (painted? log :stroke draw/gold))
+        (should (painted? log :stroke style/gold))
         (should-contain [:stroke-weight 2.6] @log)
         (reset! log [])
         (call 'draw-class (a-class) false true)
-        (should (painted? log :stroke draw/ink))
+        (should (painted? log :stroke style/ink))
         (should-contain [:stroke-weight 1.3] @log)
         (reset! log [])
         (call 'draw-class (a-class) false false)
-        (should (painted? log :stroke (draw/stroke-for (draw/grade-of (a-class))))))))
+        (should (painted? log :stroke (style/stroke-for (style/grade-of (a-class))))))))
 
   (it "paints name, stereo, a rule, member text, and C/M dots"
     (record-quil
@@ -442,12 +443,12 @@
         (let [s (scene)
               e (first (filter #(= :inheritance (:kind %)) (:edges s)))]
           (call 'draw-edge e true s)
-          (should (painted? log :stroke draw/gold))
+          (should (painted? log :stroke style/gold))
           (should-contain [:stroke-weight 2.2] @log)
           (should-contain :triangle (kinds log))
           (reset! log [])
           (call 'draw-edge (dissoc e :head) false s)
-          (should (painted? log :stroke draw/muted))
+          (should (painted? log :stroke style/muted))
           (should-contain [:stroke-weight 1.4] @log)
           (should-not-contain :triangle (kinds log))))))
 
@@ -457,11 +458,11 @@
         (let [s (scene)
               e (assoc (first (:edges s)) :violating true :kind :dependency)]
           (call 'draw-edge e false s)
-          (should (painted? log :stroke draw/violation))
+          (should (painted? log :stroke style/violation))
           (should-contain [:stroke-weight 2.0] @log)
           (reset! log [])
           (call 'draw-edge e true s)
-          (should (painted? log :stroke draw/violation-hot))
+          (should (painted? log :stroke style/violation-hot))
           (should-contain [:stroke-weight 3.2] @log)))))
 
   (it "lists hovered deps as x -> y with violating rows in red"
@@ -474,7 +475,7 @@
               [40 40])
         (should-contain "a -> b" (texts log))
         (should-contain "ir -> layout" (texts log))
-        (should (painted? log :fill draw/violation))))))
+        (should (painted? log :fill style/violation))))))
 
 (describe "draw-detail-row"
   (it "washes the hovered row and mutes private members"
@@ -484,7 +485,7 @@
                                 :y 10 :h 18} true)
         (should (painted? log :fill [232 196 72]))
         (should (some #{:rect} (kinds log)))
-        (should (painted? log :fill draw/gold)))))
+        (should (painted? log :fill style/gold)))))
 
   (it "sizes the name and skips col-header name text"
     (record-quil
@@ -530,9 +531,9 @@
           (should-contain "75%" (texts log))
           (should-contain "1" (texts log))
           (should-contain "2" (texts log))
-          (should (painted? log :fill (draw/coverage-ink 0.75)))
-          (should (painted? log :fill draw/violation))
-          (should (painted? log :fill draw/white)))))))
+          (should (painted? log :fill (style/coverage-ink 0.75)))
+          (should (painted? log :fill style/violation))
+          (should (painted? log :fill style/white)))))))
 
 (describe "draw-state"
   (it "paints titles, skips dummy classes, and translates the camera"
@@ -564,7 +565,7 @@
           (reset! log [])
           (call 'draw-state (assoc state :selected {:kind :package :id :p}
                                    :hover nil))
-          (should (painted? log :stroke draw/gold))
+          (should (painted? log :stroke style/gold))
           (reset! log [])
           (call 'draw-state {:waiting true
                              :scene document/empty-scene
@@ -592,7 +593,7 @@
           (call 'draw-state state)
           (should-contain "PROPOSAL — not instantiated in code" (texts log))
           (should-not-contain "P returns to the namespace tree." (texts log))
-          (should (painted? log :fill draw/gold)))))))
+          (should (painted? log :fill style/gold)))))))
 
 (describe "draw-detail"
   (it "scrolls content and highlights the hovered op"
@@ -609,39 +610,39 @@
 
 (describe "red-green grades"
   (it "uses a default fill when the grade is missing"
-    (should= [36 52 48] (draw/fill-for nil)))
+    (should= [36 52 48] (style/fill-for nil)))
 
   (it "is red at 0, gold at 5, green at 10"
-    (should= [74 40 24] (draw/fill-for 0))
-    (should= [61 58 24] (draw/fill-for 5))
-    (should= [30 74 56] (draw/fill-for 10)))
+    (should= [74 40 24] (style/fill-for 0))
+    (should= [61 58 24] (style/fill-for 5))
+    (should= [30 74 56] (style/fill-for 10)))
 
   (it "strokes the same 0–10 ramp"
-    (should= [90 110 100] (draw/stroke-for nil))
-    (should= [224 122 74] (draw/stroke-for 0))
-    (should= [212 192 90] (draw/stroke-for 5))
-    (should= [95 181 138] (draw/stroke-for 10)))
+    (should= [90 110 100] (style/stroke-for nil))
+    (should= [224 122 74] (style/stroke-for 0))
+    (should= [212 192 90] (style/stroke-for 5))
+    (should= [95 181 138] (style/stroke-for 10)))
 
   (it "averages CRAP and mutation grades on a box"
     (let [good {:crap {:mu 8 :sigma 0} :killed 10 :survived 0}
           mixed {:crap {:mu 8 :sigma 0} :killed 8 :survived 2}
           bad {:crap {:mu 20 :sigma 0} :killed 8 :survived 2}]
-      (should= 10.0 (draw/grade-of good))
-      (should= 5.5 (draw/grade-of mixed))
-      (should= 1.0 (draw/grade-of bad))
-      (should= 5.5 (draw/grade-of {:crap {:mu 1 :sigma 0}}))
-      (should= 5.5 (draw/grade-of {:killed 10 :survived 0}))
-      (should= 1.0 (draw/grade-of {}))
-      (should= 1.0 (draw/crap-grade-of {}))
-      (should= 1.0 (draw/mutation-grade-of {}))
-      (should= 1.0 (draw/mutation-grade-of {:killed 0 :survived 0})))))
+      (should= 10.0 (style/grade-of good))
+      (should= 5.5 (style/grade-of mixed))
+      (should= 1.0 (style/grade-of bad))
+      (should= 5.5 (style/grade-of {:crap {:mu 1 :sigma 0}}))
+      (should= 5.5 (style/grade-of {:killed 10 :survived 0}))
+      (should= 1.0 (style/grade-of {}))
+      (should= 1.0 (style/crap-grade-of {}))
+      (should= 1.0 (style/mutation-grade-of {}))
+      (should= 1.0 (style/mutation-grade-of {:killed 0 :survived 0})))))
 
 (describe "coverage colors"
   (it "bands ink by coverage, high to low"
-    (should= draw/muted (draw/coverage-ink nil))
-    (should= [95 181 138] (draw/coverage-ink 0.8))
-    (should= draw/gold (draw/coverage-ink 0.5))
-    (should= [224 122 74] (draw/coverage-ink 0.49))))
+    (should= style/muted (style/coverage-ink nil))
+    (should= [95 181 138] (style/coverage-ink 0.8))
+    (should= style/gold (style/coverage-ink 0.5))
+    (should= [224 122 74] (style/coverage-ink 0.49))))
 
 (describe "paint decisions"
   (it "names the selected and hovered box"
@@ -757,11 +758,11 @@
         (should-not-contain "T" (texts log))
         (call 'draw-diagram-banner {:scene {:diagram {:title "Real"}}})
         (should-contain "Real" (texts log))
-        (should (painted? log :fill draw/muted))
+        (should (painted? log :fill style/muted))
         (reset! log [])
         (call 'draw-diagram-banner {:scene {:diagram {:title "Prop" :proposal true}}})
         (should-contain "Prop" (texts log))
-        (should (painted? log :fill draw/gold))
+        (should (painted? log :fill style/gold))
         (reset! log [])
         (call 'draw-nav-label {})
         (should-not-contain "←" (texts log))
