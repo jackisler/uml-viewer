@@ -126,6 +126,20 @@ This project's `:crap` alias uses `../clojure/crap4clj`. `:mutate` pins
 
 Rename or move of a function is a new form: overlay does not match old names.
 
+### Browser viewer
+
+```bash
+clj -M:web                          # examples/uml-viewer.edn on http://127.0.0.1:8737/
+clj -M:web path/to/ir.edn --port=9000 --no-open
+```
+
+Serves the same diagram in a browser tab: a local HTTP server compiles the
+view with the same layout and routing, and paints it as SVG. Click selects,
+double-click opens a component, Back or Esc goes up a level, drag pans, the
+wheel zooms, F fits. Edits to the IR or `.metrics` show up within a second.
+It starts no agent: whatever agent you already work with edits the policy
+and regenerates the IR, and the page follows.
+
 ## Navigation
 
 **Layer** and **component** mean the same thing: a namespace grouping

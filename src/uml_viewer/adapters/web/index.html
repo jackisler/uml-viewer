@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UML viewer</title>
+<style>
+  :root { --bg: rgb(22,28,32); --panel: rgb(26,36,40); --ink: rgb(236,236,228);
+          --muted: rgb(157,184,168); --gold: rgb(232,196,72); --line: rgb(42,61,54);
+          --bad: rgb(224,122,74); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+               font: 13px Helvetica, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; color: var(--gold); font-style: italic; }
+  #crumbs { color: var(--muted); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #crumbs b { color: var(--ink); font-weight: 600; }
+  button { background: transparent; color: var(--ink); border: 1px solid var(--line);
+           border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--gold); }
+  button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+  #status { color: var(--muted); min-width: 8em; text-align: right; }
+  #status.error { color: var(--bad); }
+  main { flex: 1; position: relative; overflow: hidden; cursor: grab; }
+  main.dragging { cursor: grabbing; }
+  main svg { width: 100%; height: 100%; display: block; user-select: none; }
+  [data-id] { cursor: pointer; }
+  #hint { position: absolute; left: 14px; bottom: 10px; color: var(--muted); pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">UML viewer</h1>
+  <button id="back" title="Up one level (Esc)">Back</button>
+  <span id="crumbs"></span>
+  <button id="declutter" title="Cycle what is drawn">Declutter</button>
+  <button id="fit" title="Fit the diagram to the window (F)">Fit</button>
+  <span id="status"></span>
+</header>
+<main id="canvas"></main>
+<div id="hint">Click to select · double-click a box to open it · drag to pan · wheel to zoom</div>
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const $ = id => document.getElementById(id);
+  let view = null;          // last /state
+  let box = null;           // current viewBox [x y w h]
+  let home = null;          // viewBox the server drew
+  let viewKey = null;       // focus + layer + proposal: resets pan/zoom when it changes
+
+  const keyOf = v => JSON.stringify([v.focus, v['open-layer'], v['proposal-id'], v.declutter]);
+
+  function setBox(b) {
+    box = b;
+    const svg = canvas.querySelector('svg');
+    if (svg) svg.setAttribute('viewBox', b.join(' '));
+  }
+
+  async function loadDiagram(keepCamera) {
+    const res = await fetch('diagram.svg', { cache: 'no-store' });
+    canvas.innerHTML = await res.text();
+    const svg = canvas.querySelector('svg');
+    home = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    setBox(keepCamera && box ? box : home);
+  }
+
+  function showView(v) {
+    $('title').textContent = v.title || 'UML viewer';
+    document.title = (v.title || 'UML viewer') + ' — UML viewer';
+    const path = [...v.focus];
+    if (v['open-layer']) path.push(v['open-layer']);
+    $('crumbs').innerHTML = path.length
+      ? path.map(p => '<b>' + p.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])) + '</b>').join(' › ')
+      : 'top level';
+    $('back').disabled = path.length === 0;
+    $('declutter').textContent = 'Declutter: ' + v.declutter;
+    $('status').textContent = v.error ? v.error : '';
+    $('status').className = v.error ? 'error' : '';
+  }
+
+  async function apply(v) {
+    const changed = !view || v.version !== view.version;
+    const key = keyOf(v);
+    const keep = view && key === viewKey;
+    view = v;
+    viewKey = key;
+    showView(v);
+    if (changed) await loadDiagram(keep);
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch('state', { cache: 'no-store' });
+      await apply(await res.json());
+    } catch (e) {
+      $('status').textContent = 'viewer stopped';
+      $('status').className = 'error';
+    }
+  }
+
+  async function act(op, id) {
+    const q = new URLSearchParams({ op });
+    if (id) q.set('id', id);
+    const res = await fetch('action?' + q, { method: 'POST' });
+    if (res.ok) await apply(await res.json());
+  }
+
+  // Pointer: click selects, double-click drills, drag pans.
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => {
+    drag = { x: e.clientX, y: e.clientY, box: box && [...box], moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || !drag.box) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; canvas.classList.add('dragging'); }
+    if (!drag.moved) return;
+    const s = scale();
+    setBox([drag.box[0] - dx * s, drag.box[1] - dy * s, drag.box[2], drag.box[3]]);
+  });
+  canvas.addEventListener('pointerup', e => {
+    const wasDrag = drag && drag.moved;
+    drag = null;
+    canvas.classList.remove('dragging');
+    if (wasDrag) return;
+    const hit = e.target.closest('[data-id]');
+    act('select', hit ? hit.dataset.id : null).catch(() => {});
+  });
+  canvas.addEventListener('dblclick', e => {
+    const hit = e.target.closest('[data-drill]');
+    if (hit) act('drill', hit.dataset.id);
+  });
+
+  // Units of viewBox per screen pixel, honouring preserveAspectRatio meet.
+  function scale() {
+    const r = canvas.getBoundingClientRect();
+    return Math.max(box[2] / r.width, box[3] / r.height);
+  }
+
+  canvas.addEventListener('wheel', e => {
+    if (!box) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const s = scale();
+    // Point under the cursor, in diagram units.
+    const ox = box[0] + (box[2] - r.width * s) / 2, oy = box[1] + (box[3] - r.height * s) / 2;
+    const px = ox + (e.clientX - r.left) * s, py = oy + (e.clientY - r.top) * s;
+    const k = Math.exp(e.deltaY * 0.0015);
+    setBox([px - (px - box[0]) * k, py - (py - box[1]) * k, box[2] * k, box[3] * k]);
+  }, { passive: false });
+
+  $('back').onclick = () => act('back');
+  $('declutter').onclick = () => act('declutter');
+  $('fit').onclick = () => home && setBox(home);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') act('back');
+    if (e.key === 'f' || e.key === 'F') home && setBox(home);
+  });
+
+  poll();
+  setInterval(poll, 1000);
+})();
+</script>
+</body>
+</html>

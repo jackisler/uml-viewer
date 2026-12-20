@@ -165,7 +165,7 @@
 (defn- view-box [{:keys [w h min-x min-y]}]
   (let [x (or min-x 0)
         y (or min-y 0)]
-    (str/join " " [x y (- w x) (- h y)])))
+    (str/join " " (map num-str [x y (- w x) (- h y)]))))
 
 (defn scene->hiccup
   "The scene as hiccup data. `opts` may name the :selected element id."
