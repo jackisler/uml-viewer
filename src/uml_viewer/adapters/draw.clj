@@ -8,62 +8,10 @@
             [uml-viewer.application.document :as document]
             [uml-viewer.engine.hit :as hit]
             [uml-viewer.engine.layout :as layout]
-            [uml-viewer.domain.hierarchy :as hierarchy])
+            [uml-viewer.domain.hierarchy :as hierarchy]
+            [uml-viewer.adapters.style :as style])
   (:import [java.awt Font]
            [processing.core PFont]))
-
-(def bg [22 28 32])
-(def panel [26 36 40])
-(def ink [236 236 228])
-(def white [255 255 255])
-(def muted [157 184 168])
-(def gold [232 196 72])
-(def line [42 61 54])
-(def good [95 181 138])
-(def violation [196 42 36])
-(def violation-hot [255 64 48])
-
-(defn- mix [a b t]
-  (int (+ a (* t (- b a)) 0.5)))
-
-(defn- mix-rgb [c1 c2 t]
-  [(mix (nth c1 0) (nth c2 0) t)
-   (mix (nth c1 1) (nth c2 1) t)
-   (mix (nth c1 2) (nth c2 2) t)])
-
-(defn- grade-ramp [g none red mid green]
-  (cond
-    (nil? g) none
-    (<= g 5.0) (mix-rgb red mid (/ (double g) 5.0))
-    :else (mix-rgb mid green (min 1.0 (/ (- (double g) 5.0) 5.0)))))
-
-(defn fill-for
-  "RGB fill for a 0–10 red–green grade."
-  [grade]
-  (grade-ramp grade [36 52 48] [74 40 24] [61 58 24] [30 74 56]))
-
-(defn stroke-for
-  "RGB stroke for a 0–10 red–green grade."
-  [grade]
-  (grade-ramp grade [90 110 100] [224 122 74] [212 192 90] [95 181 138]))
-
-(defn crap-grade-of [m]
-  (config/crap-grade (config/crap-risk (:crap m))))
-
-(defn mutation-grade-of [m]
-  (config/mutation-grade (config/mutation-ratio m)))
-
-(defn grade-of
-  "Average of CRAP and mutation 1–10 grades on `m`."
-  [m]
-  (config/combined-grade (crap-grade-of m) (mutation-grade-of m)))
-
-(defn coverage-ink [p]
-  (cond
-    (nil? p) muted
-    (>= p 0.8) [95 181 138]
-    (>= p 0.5) gold
-    :else [224 122 74]))
 
 (defn- rgb
   ([c] (apply q/fill c))
@@ -75,35 +23,19 @@
    (apply q/stroke c)
    (q/stroke-weight w)))
 
-(defn- arrowhead [kind [x y] [px py]]
-  ;; Mermaid class markers: long shallow chevron (half-angle ~19°), orient=auto.
-  (let [ang (Math/atan2 (- y py) (- x px))
-        size layout/head-size
-        half (/ Math/PI 9)
-        left (+ ang half)
-        right (- ang half)
-        x1 (- x (* size (Math/cos left)))
-        y1 (- y (* size (Math/sin left)))
-        x2 (- x (* size (Math/cos right)))
-        y2 (- y (* size (Math/sin right)))]
-    (case kind
-      :triangle (do
-                  (rgb bg)
-                  (q/stroke-weight 1.5)
-                  (q/triangle x y x1 y1 x2 y2))
-      :diamond (let [back (- ang Math/PI)
-                     bx (+ x (* size (Math/cos back)))
-                     by (+ y (* size (Math/sin back)))]
-                 (rgb bg)
-                 (q/quad x y x1 y1 bx by x2 y2))
-      :diamond-fill (let [back (- ang Math/PI)
-                          bx (+ x (* size (Math/cos back)))
-                          by (+ y (* size (Math/sin back)))]
-                      (rgb ink)
-                      (q/quad x y x1 y1 bx by x2 y2))
-      (do
-        (q/line x y x1 y1)
-        (q/line x y x2 y2)))))
+(defn- arrowhead [kind tip behind]
+  (let [{:keys [shape fill points]} (style/arrowhead-shape kind tip behind)
+        [[x0 y0] [x1 y1] [x2 y2] [x3 y3]] points]
+    (case shape
+      :chevron (do
+                 (q/line x1 y1 x0 y0)
+                 (q/line x1 y1 x2 y2))
+      :polygon (do
+                 (rgb fill)
+                 (if (= 3 (count points))
+                   (do (q/stroke-weight 1.5)
+                       (q/triangle x0 y0 x1 y1 x2 y2))
+                   (q/quad x0 y0 x1 y1 x2 y2 x3 y3))))))
 
 (defn- draw-polyline [pts]
   (doseq [[[x1 y1] [x2 y2]] (partition 2 1 pts)]
@@ -130,18 +62,11 @@
          :tip tip
          :behind behind}))))
 
-(defn- edge-ink [e selected?]
-  (cond
-    (and (:violating e) selected?) [violation-hot 3.2]
-    (:violating e) [violation 2.0]
-    selected? [gold 2.2]
-    :else [muted 1.4]))
-
 (defn- draw-edge [e selected? scene]
   (when-let [drawn (if (:strokes e)
                      e
                      (live-edge e scene))]
-    (let [[c w] (edge-ink e selected?)]
+    (let [[c w] (style/edge-ink e selected?)]
       (stroke-rgb c w))
     (q/no-fill)
     (q/stroke-cap :round)
@@ -162,15 +87,6 @@
   (when-let [f (pfont italic? 14)]
     (q/text-font f)))
 
-(defn italic-name?
-  "True for component/layer boxes and non-class classifiers (interface, enum, …)."
-  [c]
-  (boolean
-    (or (seq (:contents c))
-        (:drill? c)
-        (let [st (some-> (:stereotype c) name)]
-          (and st (not= "class" st))))))
-
 (def ^:private dot-size 12)
 (def ^:private dot-inset 10)
 (def ^:private dot-gap 14)
@@ -182,8 +98,8 @@
      :m [mx y]}))
 
 (defn- draw-metric-dot [[x y] ch grade]
-  (rgb (fill-for grade))
-  (stroke-rgb (stroke-for grade) 1)
+  (rgb (style/fill-for grade))
+  (stroke-rgb (style/stroke-for grade) 1)
   (q/ellipse x y dot-size dot-size)
   (q/text-align :center :center)
   (q/text-size 9)
@@ -192,20 +108,19 @@
 
 (defn- draw-metric-dots [m r]
   (let [dots (dot-centers r)]
-    (draw-metric-dot (:c dots) "C" (crap-grade-of m))
-    (draw-metric-dot (:m dots) "M" (mutation-grade-of m))))
+    (draw-metric-dot (:c dots) "C" (style/crap-grade-of m))
+    (draw-metric-dot (:m dots) "M" (style/mutation-grade-of m))))
 
 (defn- draw-package-body [p selected?]
   (let [r (:rect p)
-        g (grade-of p)]
-    (rgb (fill-for g) 80)
-    (stroke-rgb (if selected? gold (stroke-for g))
-                (if selected? 2.5 1.4))
+        g (style/grade-of p)]
+    (rgb (style/fill-for g) 80)
+    (apply stroke-rgb (style/package-ink g selected?))
     (q/rect (:x r) (:y r) (:w r) (:h r) 8)))
 
 (defn- draw-package-title [p]
   (let [r (:rect p)]
-    (rgb gold)
+    (rgb style/gold)
     (q/text-align :left :center)
     (q/text-size 14)
     (name-font! true)
@@ -217,15 +132,8 @@
   (draw-package-body p selected?)
   (draw-package-title p))
 
-(defn- class-line-ink [kind]
-  (case kind
-    :crap gold
-    :stereo muted
-    :child ink
-    ink))
-
 (defn- draw-rule [r grade y]
-  (stroke-rgb (stroke-for grade) 1)
+  (stroke-rgb (style/stroke-for grade) 1)
   (q/line (+ (:x r) 6) (+ y 4)
           (- (geom/right r) 6) (+ y 4))
   (+ y layout/pad))
@@ -237,7 +145,7 @@
    (q/text-size (if (= :name (:kind line)) 14 12))
    (when (and italic-name? (= :name (:kind line)))
      (name-font! true))
-   (rgb (class-line-ink (:kind line)))
+   (rgb (style/line-ink (:kind line)))
    (q/text (:text line) (geom/cx r) y)
    (when (and italic-name? (= :name (:kind line)))
      (name-font! false))
@@ -245,7 +153,7 @@
 
 (defn- draw-child-wash [r y]
   (q/no-stroke)
-  (rgb gold 55)
+  (rgb style/gold 55)
   (q/rect (+ (:x r) 5) (- y 1) (- (:w r) 10) layout/line-h 2))
 
 (defn- highlight-child? [line mark]
@@ -271,18 +179,18 @@
   (let [r (:rect p)
         on? (or (port-marked? p hover) (port-marked? p selected))]
     (rgb (if on? [74 96 78] [42 56 52]))
-    (stroke-rgb (if on? gold muted) (if on? 2.2 1))
+    (stroke-rgb (if on? style/gold style/muted) (if on? 2.2 1))
     (q/rect (:x r) (:y r) (:w r) (:h r) 3)
     (q/text-align :center :center)
     (q/text-size 10)
-    (rgb (if on? ink muted))
+    (rgb (if on? style/ink style/muted))
     (q/text (or (:name p) "") (geom/cx r) (geom/cy r))))
 
 (defn- clamp-x [r x]
   (max (+ (:x r) 6) (min (- (geom/right r) 6) x)))
 
 (defn- draw-port-link [[x1 y1] [x2 y2]]
-  (stroke-rgb muted 1.3)
+  (stroke-rgb style/muted 1.3)
   (q/line x1 y1 x2 y2)
   (arrowhead :open [x2 y2] [x1 y1]))
 
@@ -314,16 +222,12 @@
 
 (defn- draw-oval [c selected? hovered?]
   (let [r (:rect c)]
-    (rgb (fill-for nil))
-    (stroke-rgb (cond
-                  selected? gold
-                  hovered? ink
-                  :else (stroke-for nil))
-                (if selected? 2.6 1.3))
+    (rgb (style/fill-for nil))
+    (apply stroke-rgb (style/box-ink nil selected? hovered?))
     (q/ellipse (geom/cx r) (geom/cy r) (:w r) (:h r))
     (q/text-align :center :center)
     (q/text-size 14)
-    (rgb ink)
+    (rgb style/ink)
     (q/text (:name c) (geom/cx r) (geom/cy r))))
 
 (defn- draw-class
@@ -332,22 +236,18 @@
    (if (= :oval (:shape c))
      (draw-oval c selected? hovered?)
      (let [r (:rect c)
-           g (grade-of c)]
-       (rgb (fill-for g))
-       (stroke-rgb (cond
-                     selected? gold
-                     hovered? ink
-                     :else (stroke-for g))
-                   (if selected? 2.6 1.3))
+           g (style/grade-of c)]
+       (rgb (style/fill-for g))
+       (apply stroke-rgb (style/box-ink g selected? hovered?))
        (q/rect (:x r) (:y r) (:w r) (:h r) 4)
        (when (some? (:level c))
          (q/text-align :left :top)
          (q/text-size 11)
-         (rgb muted)
+         (rgb style/muted)
          (q/text (str (:level c)) (+ (:x r) 5) (+ (:y r) 3)))
        (draw-class-ports c hover selected)
        (reduce (fn [y line] (draw-class-line r g line y hover selected
-                                            (italic-name? c)))
+                                            (style/italic-name? c)))
                (+ (:y r) layout/pad 4)
                (:lines c))
        (draw-metric-dots c r)
@@ -367,7 +267,7 @@
 (defn- draw-dep-triangle [ind]
   (let [[[x1 y1] [x2 y2] [x3 y3]] (:triangle ind)]
     (q/no-stroke)
-    (rgb (if (:violating ind) violation muted))
+    (rgb (if (:violating ind) style/violation style/muted))
     (q/triangle x1 y1 x2 y2 x3 y3)))
 
 (defn- draw-edge-popup [hover pointer]
@@ -392,20 +292,20 @@
       (q/no-stroke)
       (q/rect x y box-w box-h 4)
       (q/stroke-weight 1)
-      (stroke-rgb line 1)
+      (stroke-rgb style/line 1)
       (q/no-fill)
       (q/rect x y box-w box-h 4)
       (q/text-align :left :top)
       (q/text-size 12)
       (doseq [[i d] (map-indexed vector deps)]
-        (rgb (if (:violating d) violation ink))
+        (rgb (if (:violating d) style/violation style/ink))
         (q/text (dep-label d) (+ x pad) (+ y pad (* i line-h)))))))
 
 (defn- draw-btn [r label]
   (rgb [42 61 54])
   (q/no-stroke)
   (q/rect (:x r) (:y r) (:w r) (:h r) 4)
-  (rgb gold)
+  (rgb style/gold)
   (q/text-align :center :center)
   (q/text-size 13)
   (q/text label (geom/cx r) (geom/cy r)))
@@ -415,23 +315,23 @@
         real-on? (nil? selected)
         real-label (or (get-in state [:doc :title]) "Real diagram")]
     (when real-on?
-      (rgb gold 40)
+      (rgb style/gold 40)
       (q/no-stroke)
       (q/rect (:x real) (:y real) (:w real) (:h real) 3))
     (q/text-align :left :center)
     (q/text-size 12)
-    (rgb (if real-on? gold ink))
+    (rgb (if real-on? style/gold style/ink))
     (q/text real-label (+ (:x real) 6) (geom/cy real))))
 
 (defn- draw-proposal-row [w selected i p]
   (let [r (layout/proposal-row-rect w i)]
     (when (= selected (:id p))
-      (rgb gold 40)
+      (rgb style/gold 40)
       (q/no-stroke)
       (q/rect (:x r) (:y r) (:w r) (:h r) 3))
     (q/text-align :left :center)
     (q/text-size 12)
-    (rgb (if (= selected (:id p)) gold ink))
+    (rgb (if (= selected (:id p)) style/gold style/ink))
     (q/text (or (:name p) (name (:id p)))
             (+ (:x r) 6) (geom/cy r))))
 
@@ -454,12 +354,12 @@
     (q/line x 0 x h)
     (q/text-align :left :top)
     (q/text-size 16)
-    (rgb gold)
+    (rgb style/gold)
     (q/text "Inspector" (+ x 16) 16)
     (draw-real-diagram-row state w selected)
     (q/text-align :left :top)
     (q/text-size 11)
-    (rgb muted)
+    (rgb style/muted)
     (q/text "Proposals" (+ x 16) layout/proposals-label-y)
     (doseq [[i p] (map-indexed vector ps)]
       (draw-proposal-row w selected i p))
@@ -468,7 +368,7 @@
     x))
 
 (defn- draw-sidebar-empty [x y]
-  (rgb muted)
+  (rgb style/muted)
   (q/text-align :left :top)
   (q/text-size 12)
   (q/text "Click a component for its card.\nDouble-click a component to open it.\nEsc (or ←) goes up a level.\nScroll to pan; Shift-scroll for horizontal.\nCtrl+/− zoom 10%; Ctrl+0 resets.\nR reloads.\nClick the real diagram above Proposals,\nor a proposal to show it."
@@ -485,32 +385,32 @@
   (when-let [c (hit/class-by-id scene id)]
     (q/text-align :left :top)
     (q/text-size 13)
-    (rgb ink)
+    (rgb style/ink)
     (q/text (:name c) (+ x 16) y)
-    (rgb muted)
+    (rgb style/muted)
     (q/text (if-let [p (:package c)]
               (str "package  " (name p))
               "foreign")
             (+ x 16) (+ y 18))
     (let [y (if (some? (:level c))
               (do
-                (rgb muted)
+                (rgb style/muted)
                 (q/text (str "Level " (:level c)) (+ x 16) (+ y 36))
                 (+ y 54))
               (+ y 36))]
       (let [y (if-let [s (layout/format-crap (:crap c))]
                 (do
-                  (rgb gold)
+                  (rgb style/gold)
                   (q/text s (+ x 16) y)
                   (+ y 18))
                 y)
             y (if-let [s (mutation-line c)]
                 (do
-                  (rgb muted)
+                  (rgb style/muted)
                   (q/text s (+ x 16) y)
                   (+ y 18))
                 y)]
-        (rgb ink)
+        (rgb style/ink)
         (q/text (str/join "\n" (keep :text (filter #(#{:field :op} (:kind %))
                                                    (:lines c))))
                 (+ x 16) y)))))
@@ -519,21 +419,21 @@
   (when-let [p (hit/package-by-id scene id)]
     (q/text-align :left :top)
     (q/text-size 13)
-    (rgb ink)
+    (rgb style/ink)
     (q/text (:label p) (+ x 16) y)
     (let [y (if-let [s (layout/format-crap (:crap p))]
               (do
-                (rgb gold)
+                (rgb style/gold)
                 (q/text s (+ x 16) (+ y 24))
                 (+ y 42))
               (+ y 24))
           y (if-let [s (mutation-line p)]
               (do
-                (rgb muted)
+                (rgb style/muted)
                 (q/text s (+ x 16) y)
                 (+ y 18))
               y)]
-      (rgb muted)
+      (rgb style/muted)
       (q/text (str (count (filter #(= (:id p) (:package %))
                                   (:classes scene)))
                    " classes")
@@ -548,14 +448,14 @@
     (rgb [42 61 54])
     (q/no-stroke)
     (q/rect (:x r) (:y r) (:w r) (:h r) 4)
-    (rgb gold)
+    (rgb style/gold)
     (q/text-align :center :center)
     (q/text-size 13)
     (q/text "Regen" (geom/cx r) (geom/cy r))
     (when-let [s (:mail-status state)]
       (q/text-align :left :bottom)
       (q/text-size 11)
-      (rgb muted)
+      (rgb style/muted)
       (q/text s (:x r) (- (:y r) 8)))))
 
 (defn- draw-sidebar [state]
@@ -582,7 +482,7 @@
 (defn- draw-waiting []
   (let [vw (max 0 (- (q/width) layout/sidebar-w))
         vh (q/height)]
-    (rgb muted)
+    (rgb style/muted)
     (q/text-align :center :center)
     (q/text-size 18)
     (q/text document/waiting-message (/ vw 2.0) (/ vh 2.0))))
@@ -648,7 +548,7 @@
 
 (defn- draw-sections [scene]
   (doseq [sec (:sections scene)]
-    (rgb gold)
+    (rgb style/gold)
     (q/text-align :left :top)
     (q/text-size 20)
     (q/text (or (:title sec) "") layout/pad (:title-y sec))))
@@ -693,19 +593,19 @@
     (q/text-align :left :top)
     (if (get-in state [:scene :diagram :proposal])
       (do
-        (rgb gold)
+        (rgb style/gold)
         (q/text-size 16)
         (q/text (or (get-in state [:scene :diagram :title])
                     "PROPOSAL — not instantiated in code")
                 12 8))
       (do
-        (rgb muted)
+        (rgb style/muted)
         (q/text-size 12)
         (q/text (get-in state [:scene :diagram :title]) 12 8)))))
 
 (defn- draw-nav-label [state]
   (when (or (seq (:focus state)) (:open-layer state))
-    (rgb gold)
+    (rgb style/gold)
     (q/text-align :left :top)
     (q/text-size 14)
     (let [label (if (seq (:focus state))
@@ -715,7 +615,7 @@
       (q/text (str "← " label) 12 28))))
 
 (defn draw-state [state]
-  (apply q/background bg)
+  (apply q/background style/bg)
   (when (:waiting state)
     (draw-waiting))
   (q/push-matrix)
@@ -728,27 +628,27 @@
 
 (defn- detail-row-color [row]
   (case (:kind row)
-    :name ink
-    :module ink
-    :crap gold
-    :heading gold
-    :field ink
-    :rel ink
-    :stats ink
-    muted))
+    :name style/ink
+    :module style/ink
+    :crap style/gold
+    :heading style/gold
+    :field style/ink
+    :rel style/ink
+    :stats style/ink
+    style/muted))
 
 (defn- count-ink [n]
-  (if (pos? (or n 0)) violation good))
+  (if (pos? (or n 0)) style/violation style/good))
 
 (defn- cell-color [row col]
   (case (:id col)
-    :cov (coverage-ink (:coverage row))
-    :crap (stroke-for (config/crap-grade (:crap-n row)))
-    :killed white
+    :cov (style/coverage-ink (:coverage row))
+    :crap (style/stroke-for (config/crap-grade (:crap-n row)))
+    :killed style/white
     :survived (count-ink (:survived row))
     :uncovered (count-ink (:uncovered row))
-    :cc muted
-    muted))
+    :cc style/muted
+    style/muted))
 
 (defn- detail-column-visible? [row col]
   (or (= :col-header (:kind row))
@@ -761,7 +661,7 @@
 
 (defn- detail-cell-ink [row col]
   (if (= :col-header (:kind row))
-    gold
+    style/gold
     (cell-color row col)))
 
 (defn- draw-detail-cell [row col y]
@@ -781,7 +681,7 @@
     (when-let [g (first (filter #(= :mutation (:id %)) (detail/group-layout)))]
       (q/text-align :right :top)
       (q/text-size 13)
-      (rgb muted)
+      (rgb style/muted)
       (q/text (:mut-note row) (:right g) y))))
 
 (defn- draw-detail-cells [row y]
@@ -793,7 +693,7 @@
     (when (:label g)
       (q/text-align :center :top)
       (q/text-size 13)
-      (rgb gold)
+      (rgb style/gold)
       (q/text (:label g) (/ (+ (:left g) (:right g)) 2.0) y))))
 
 (defn- draw-hover-wash [row]
@@ -812,8 +712,8 @@
       (q/text-align :left :top)
       (q/text-size (if (= :name (:kind row)) 20 13))
       (rgb (cond
-             hover? gold
-             (:private row) muted
+             hover? style/gold
+             (:private row) style/muted
              :else (detail-row-color row)))
       (q/text (:text row) x y
               (max 0 (- name-right x)) (:h row)))))
@@ -830,7 +730,7 @@
 (defn draw-detail
   ([model scroll] (draw-detail model scroll nil))
   ([model scroll hover]
-   (apply q/background bg)
+   (apply q/background style/bg)
    (q/push-matrix)
    (q/translate 0 (- scroll))
    (doseq [row (detail/rows model)]

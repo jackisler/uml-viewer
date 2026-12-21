@@ -1,8 +1,8 @@
 {:candidates [
  {:score 1.0
   :language "clojure"
-  :left {:file "src/uml_viewer/adapters/draw.clj", :start-line 40, :end-line 43}
-  :right {:file "src/uml_viewer/adapters/draw.clj", :start-line 45, :end-line 48}
+  :left {:file "src/uml_viewer/adapters/style.clj", :start-line 32, :end-line 35}
+  :right {:file "src/uml_viewer/adapters/style.clj", :start-line 37, :end-line 40}
   :left-nodes 36
   :right-nodes 36}
  {:score 1.0
@@ -14,7 +14,7 @@
  {:score 1.0
   :language "clojure"
   :left {:file "src/uml_viewer/domain/config.clj", :start-line 63, :end-line 70}
-  :right {:file "src/uml_viewer/domain/config.clj", :start-line 83, :end-line 90}
+  :right {:file "src/uml_viewer/domain/config.clj", :start-line 88, :end-line 95}
   :left-nodes 56
   :right-nodes 56}
  {:score 1.0

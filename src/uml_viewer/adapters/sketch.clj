@@ -7,6 +7,7 @@
             [uml-viewer.application.detail :as detail]
             [uml-viewer.application.document :as document]
             [uml-viewer.adapters.draw :as draw]
+            [uml-viewer.adapters.style :as style]
             [uml-viewer.application.events :as events]
             [uml-viewer.engine.hit :as hit]
             [uml-viewer.engine.layout :as layout]
@@ -261,10 +262,10 @@
      (str "tell application \"Terminal\"\n"
           "launch\n"
           "set grokTab to do script " (pr-str shell-cmd) "\n"
-          "set background color of grokTab to " (applescript-rgb draw/bg) "\n"
-          "set normal text color of grokTab to " (applescript-rgb draw/ink) "\n"
-          "set bold text color of grokTab to " (applescript-rgb draw/gold) "\n"
-          "set cursor color of grokTab to " (applescript-rgb draw/gold) "\n"
+          "set background color of grokTab to " (applescript-rgb style/bg) "\n"
+          "set normal text color of grokTab to " (applescript-rgb style/ink) "\n"
+          "set bold text color of grokTab to " (applescript-rgb style/gold) "\n"
+          "set cursor color of grokTab to " (applescript-rgb style/gold) "\n"
           "set font name of grokTab to \"Menlo\"\n"
           "set font size of grokTab to 13\n"
           "set custom title of grokTab to \"" title "\"\n"
